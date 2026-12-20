@@ -1682,3 +1682,15 @@ python -I -X utf8 tools/tr_batch.py stats      # 월드별 진행, 새 글자 �
   verify 문제 0 (mod 파일 2200), bubble_check 넘침 0, center_check 3 (의도). 인게임 미확인 — 파일이 커져도(약 +20~40%) 게임이 읽는지 포함.
 - 그대로 둔 것: .evdl 내장 사본 (18차: 표시는 .binl. 이번 증상과 무관).
 
+### 6-97. 63차: 짝 .binl 이 없는 스크립트(.evdl) 내장 메시지 (2026-12-20)
+- 사용자: "Sorry to rush off without sayin'…", "I just can't wait. Once we set sail," 도 영어.
+- 확인: 두 문구 모두 번역 표·.binl 빌드는 한국어. 게임 인코딩으로 바꿔 전체 바이트 검색 -> dc02/dc03/dc08/dc09, di06/di10/di11 의 ard0.evdl 에만 영어가 남음.
+  이 스크립트들은 같은 폴더에 짝 <언어>_<지역>_ard<0x3E8+n>.binl 이 없다 (UK 1,075개 중 34개, US 도 비슷).
+- exe (확정): vm_run_b 0x1A38A0 이 스크립트를 시작할 때 적재된 자산 목록에서 id = 은행(0x23CFDF8, 0x1A5D90 이 0x3E8+n) 인 .binl 을 찾고 (0x1A3BC0),
+  있으면 그 데이터, 없으면 스크립트 머리 [+0xC] 내장 블록으로 msg_ptr_tbl 을 채운다 (0x1A3C08 cmove r8, r12). 18차 "표시는 .binl" 은 짝이 있을 때만 맞다.
+- 수정: build_ko.ev_files 에 짝 .binl 없는 {UK,US}_*_ard*.evdl 추가 -> 62차 ev_blocks 와 같은 방식 (한국어 블록을 끝에 붙이고 [+0xC] 만 바꿈). 47개 (UK 22, US 25. 나머지는 블록이 비어 있음).
+  내장 메시지 중 번역 없는 것 = 기호(!, ……), 개발용(Dummy, Gimmick, Do before change.), 일본판 잔재 — .binl 쪽과 같은 처리.
+  bubble_check: 짝 .binl 이 없으면 스크립트 내장 블록으로 잼. 창 종류 0(테두리 없음)은 [08] 자막도 폭 검사에서 뺌 (di06 #366, di11 #327 이 w=7 에 걸렸으나 테두리 없는 가운데 자막).
+  새로 잡힌 연결로 테두리 없는 자막 key 449 -> 489 ("Sorry to rush off" 포함, 모두 종류 0 으로만 뜸) -> 줄 앞 가운데 맞춤 적용.
+- 결과: verify 문제 0 (mod 파일 2247), bubble_check 넘침 0, center_check 3 (의도), anchor_check 그대로. 설치 프로그램 추출 목록(.ard 통째) 에 대상 지역 모두 있음.
+  인게임 미확인 — .evdl 이 최대 약 +70% 커짐 (di10 28,288 -> 47,984). .binl 도 커진 채로 잘 읽혔으므로 같은 자산 경로라 괜찮을 것으로 봄 (추론).

@@ -92,6 +92,12 @@ def calls(b):
     return sorted((p, n, a) for p, (n, a) in out.items())
 
 
+def ev_block(b):
+    """스크립트/이벤트 파일 머리 [+0xC] 의 내장 메시지 블록 (u32 개수 + 메시지). build_ko.ev_block 과 같음"""
+    off = int.from_bytes(b[0xC:0x10], "little")
+    return off, evmsg.split_messages(b, off + 4, int.from_bytes(b[off:off + 4], "little"))[0]
+
+
 def main(verbose=False):
     W = width_table(os.path.join(MOD, "exchange", "UK_kanji.knj"))
     W_en = width_table(os.path.join(DATA, "exchange", "UK_kanji.knj"))
@@ -104,6 +110,8 @@ def main(verbose=False):
         # 스크립트 UK_<월드>_ard<n>.evdl 의 메시지 번호는 UK_<월드>_ard<0x3e8+n>.binl (모든 .ard 에서 짝이 맞음, 57차)
         n_ev = int(re.search(r"_ard([0-9a-f]+)\.evdl$", ev).group(1), 16)
         rel = f"remastered/{d}/" + re.sub(r"_ard[0-9a-f]+\.evdl$", f"_ard{0x3e8 + n_ev:x}.binl", os.path.basename(ev))
+        if rel not in src:     # 짝 .binl 이 없으면 스크립트 내장 블록이 화면에 나온다 (63차, build_ko.ev_files)
+            rel = f"remastered/{d}/{os.path.basename(ev)}"
         # 템플릿 크기, 종류(op5), 열린 창(op0 때 복사한 크기·종류). 분기 무시, 위치 순서대로
         tpl, typ, slot = {}, {}, {}
         for p, n, a in calls(b):
@@ -123,7 +131,18 @@ def main(verbose=False):
                     shown[(rel, a[1])].add(k)
     rows = []
     for (rel, msg), kinds in shown.items():
-        if rel in src:
+        if rel.endswith(".evdl"):
+            mp = os.path.join(MOD, *rel.split("/"))
+            if not os.path.exists(mp):
+                continue
+            en_msgs = ev_block(open(os.path.join(DATA, *rel.split("/")), "rb").read())[1]
+            ko_msgs = ev_block(open(mp, "rb").read())[1]
+            if msg >= len(en_msgs) or msg >= len(ko_msgs):
+                continue
+            ew, kw = measure(en_msgs[msg], W_en), measure(ko_msgs[msg], W)
+            for k in kinds:
+                rows.append((rel.split("/")[1], msg, rel, k, max(ew), max(kw), len(ew), len(kw), en_msgs[msg], ko_msgs[msg]))
+        elif rel in src:
             mp = os.path.join(MOD, *rel.split("/"))
             if not os.path.exists(mp):
                 continue
@@ -144,7 +163,7 @@ def main(verbose=False):
         if k[0] != "fix" or k[1] == 0 or r[8] == r[9]:
             continue
         key = ex.key_of(r[8])
-        if key in KNOWN or key in borderless:     # 테두리 없는 자막: 말풍선 폭 제약 없음 (줄 앞 이동은 61차 가운데 맞춤)
+        if key in KNOWN or key in borderless or k[3] == 0:   # 테두리 없는 창(종류 0): 말풍선 폭 제약 없음 (줄 앞 이동은 61차 가운데 맞춤, 63차 [08] 자막도)
             continue
         cap = cap_of(k[1] + BONUS.get(re.sub(r"^.*/UK_|\.binl$", "", rel), 0))
         if ew > cap + 4:

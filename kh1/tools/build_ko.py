@@ -181,9 +181,16 @@ def recenter(en, ko, key=None):
 
 def ev_files():
     """번역할 이벤트 파일 (데이터 상대 경로): 지역 이벤트 UK_<지역><a~z>.ev (영어판은 UK_ 만),
-    보물상자 exchange/{UK,US}_treasure.ev (exe 'exchange/%s_treasure.ev'). 둘 다 머리 [+0xC] 메시지 블록."""
+    보물상자 exchange/{UK,US}_treasure.ev (exe 'exchange/%s_treasure.ev'),
+    짝 .binl 이 없는 스크립트 {UK,US}_<지역>_ard<n>.evdl (63차). 모두 머리 [+0xC] 메시지 블록.
+    vm_run_b(0x1A38A0) 는 적재된 자산에서 id = 은행(0x3E8+n) 인 .binl 을 찾고, 없으면 스크립트 내장 블록을 쓴다
+    (0x1A3BC0 검색, 0x1A3C08 cmove). 같은 폴더에 <언어>_<지역>_ard<0x3E8+n>.binl 이 없으면 내장 블록이 화면에 나온다."""
     fs = glob.glob(os.path.join(DATA, "remastered", "*.ard", "UK_*.ev"))
     fs += [p for p in (os.path.join(DATA, "exchange", f"{l}_treasure.ev") for l in ("UK", "US")) if os.path.exists(p)]
+    for p in glob.glob(os.path.join(DATA, "remastered", "*.ard", "U[KS]_*_ard*.evdl")):
+        m = re.fullmatch(r"(U[KS]_\w+_ard)([0-9a-f]+)\.evdl", os.path.basename(p))
+        if m and not os.path.exists(os.path.join(os.path.dirname(p), f"{m[1]}{int(m[2], 16) + 0x3E8:x}.binl")):
+            fs.append(p)
     return sorted(os.path.relpath(p, DATA).replace(os.sep, "/") for p in fs)
 
 
@@ -313,7 +320,7 @@ def main(apply, layout):
     for rel, nb in ev_blocks(ko, gbytes).items():
         out_files[rel] = nb
         n_ev += 1
-    print(f"지역 이벤트 파일 내장 메시지: {n_ev}개")
+    print(f"이벤트 파일 내장 메시지 (.ev, 짝 없는 .evdl): {n_ev}개")
 
     # 3. DDS
     hdr, base = kt.read_dds(os.path.join(DATA, DDS_REL))
