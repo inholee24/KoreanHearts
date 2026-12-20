@@ -179,6 +179,39 @@ def recenter(en, ko, key=None):
     return ko.replace(ce[0], new) if new else ko
 
 
+def ev_files():
+    """번역할 이벤트 파일 (데이터 상대 경로): 지역 이벤트 UK_<지역><a~z>.ev (영어판은 UK_ 만),
+    보물상자 exchange/{UK,US}_treasure.ev (exe 'exchange/%s_treasure.ev'). 둘 다 머리 [+0xC] 메시지 블록."""
+    fs = glob.glob(os.path.join(DATA, "remastered", "*.ard", "UK_*.ev"))
+    fs += [p for p in (os.path.join(DATA, "exchange", f"{l}_treasure.ev") for l in ("UK", "US")) if os.path.exists(p)]
+    return sorted(os.path.relpath(p, DATA).replace(os.sep, "/") for p in fs)
+
+
+def ev_block(b):
+    """(블록 위치, 메시지 목록) — 머리 [+0xC] = u32 개수 + 메시지."""
+    off = int.from_bytes(b[0xC:0x10], "little")
+    cnt = int.from_bytes(b[off:off + 4], "little")
+    return off, evmsg.split_messages(b, off + 4, cnt)[0]
+
+
+def ev_blocks(ko, gb):
+    """{상대 경로: 새 파일 bytes}. 원문 key 로 번역을 찾는다 (짝 .binl 과 개수가 다른 파일이 있어 번호로 맞추지 않음)."""
+    out = {}
+    for rel in ev_files():
+        b = open(os.path.join(DATA, rel), "rb").read()
+        off, msgs = ev_block(b)
+        new = [evmsg.encode(t, gb) if (t := ko.get(evmsg_export.key_of(m))) else m for m in msgs]
+        if new == msgs:
+            continue
+        blk = len(new).to_bytes(4, "little") + b"".join(new)
+        pos = (len(b) + 15) & ~15
+        nb = bytearray(b + b"\0" * (pos - len(b)) + blk)
+        nb += b"\0" * (-len(nb) % 16)
+        nb[0xC:0x10] = pos.to_bytes(4, "little")
+        out[rel] = bytes(nb)
+    return out
+
+
 def glyph_chars(text):
     return [c for c in TOKEN.sub("", text) if c not in evmsg.CHAR_CODE]
 
@@ -271,6 +304,16 @@ def main(apply, layout):
             elif os.path.exists(mp) and open(mp, "rb").read() != ob:
                 restore.append(r)
     print(f"대사 파일: 생성/갱신 {len(out_files)}, 원본으로 되돌림 {len(restore)}")
+
+    # 2-1. 지역 이벤트 파일(UK_<지역><a~z>.ev)의 내장 메시지 블록 (62차).
+    #      ev_load_msgs_scripts(0x1A43A0) 가 머리 [+0xC] 의 블록(u32 개수 + 메시지)으로 msg_ptr_tbl 을 채운다.
+    #      지역에 들어가며 a.ev 를 다시 읽으면 .binl 덮어쓰기 없이 이 블록이 보여서 장소 이름·조사 메시지가 영어로 남았다.
+    #      한국어 블록을 파일 끝(16 정렬)에 붙이고 [+0xC] 만 바꾼다. 원래 블록과 다른 구역은 그대로 둔다.
+    n_ev = 0
+    for rel, nb in ev_blocks(ko, gbytes).items():
+        out_files[rel] = nb
+        n_ev += 1
+    print(f"지역 이벤트 파일 내장 메시지: {n_ev}개")
 
     # 3. DDS
     hdr, base = kt.read_dds(os.path.join(DATA, DDS_REL))

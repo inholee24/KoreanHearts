@@ -104,6 +104,34 @@ def main():
                 print(f"번역 없는데 바뀜: {rel}#{i}"); bad += 1
             elif evmsg.show(y, g, ex.ui(rel)) != t:
                 print(f"해독 불일치: {rel}#{i}\n  {evmsg.show(y, g, ex.ui(rel))}\n  {t}"); bad += 1
+    # 지역 이벤트 파일 내장 메시지 (62차): 원본은 [+0xC] 4바이트 말고 그대로, 끝에 붙인 블록의 메시지는 번역과 같아야 한다
+    import build_ko
+    for rel in build_ko.ev_files():
+        mp = os.path.join(MOD, rel)
+        b = open(os.path.join(ex.DATA, rel), "rb").read()
+        _, o = build_ko.ev_block(b)
+        if not os.path.exists(mp):
+            if any(ko.get(ex.key_of(m)) for m in o):
+                print(f"번역이 있는데 mod 파일 없음: {rel}"); bad += 1
+            continue
+        files += 1
+        nb = open(mp, "rb").read()
+        off, n = build_ko.ev_block(nb)
+        if nb[:0xC] != b[:0xC] or nb[0x10:len(b)] != b[0x10:] or off < len(b) or len(n) != len(o):
+            print(f"이벤트 파일 원래 부분/메시지 수 다름: {rel}"); bad += 1
+            continue
+        for i, (x, y) in enumerate(zip(o, n)):
+            msgs += 1
+            t = ko.get(ex.key_of(x))
+            if x == y:
+                if t:
+                    print(f"번역 미적용: {rel}#{i}"); bad += 1
+                continue
+            changed += 1
+            if not t:
+                print(f"번역 없는데 바뀜: {rel}#{i}"); bad += 1
+            elif evmsg.show(y, gm) != t:
+                print(f"해독 불일치: {rel}#{i}\n  {evmsg.show(y, gm)}\n  {t}"); bad += 1
     print(f"mod 파일 {files}, 메시지 {msgs}, 바뀐 메시지 {changed}, 문제 {bad}")
     return 1 if bad else 0
 

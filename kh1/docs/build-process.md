@@ -109,7 +109,8 @@ Git이 없으므로 diff 대신 다음을 쓴다.
 
 - 같은 원문은 한 줄이다. 같은 원문을 특정 위치에서만 다르게 번역하려면 `translation/kh1_evmsg_loc.tsv` (열: file idx en ko) 에 적는다 (49차, key 별 번역보다 우선. en 이 원본과 다르면 빌드가 멈춘다).
 - 한글 칸 상한: en 배치 918, jp 배치(--layout jp, 28차 실험) 1335. 넘으면 빌드가 멈춘다.
-- `.evdl` 안의 메시지 사본은 건드리지 않는다 (게임은 `.binl` 을 표시에 쓴다, 18차). 선택지 창 폭(`op4`)은 `tools/patch_binl_seq.py --same-length` 로 따로 고친다 (24차).
+- `.evdl` 안의 메시지 사본은 건드리지 않는다 (게임은 `.binl` 을 표시에 쓴다, 18차).
+- 단 지역 이벤트 `UK_<지역><a~z>.ev` 와 `exchange/{UK,US}_treasure.ev` 의 내장 메시지는 다시 읽힐 때 `.binl` 덮어쓰기 없이 보인다 (62차). `build_ko.ev_blocks` 가 한국어 블록을 파일 끝에 붙이고 머리 `[+0xC]` 만 바꾼다. `verify_build` 가 원래 부분 보존과 해독을 확인한다. 선택지 창 폭(`op4`)은 `tools/patch_binl_seq.py --same-length` 로 따로 고친다 (24차).
 
 ## 도구 제약 (확인됨)
 

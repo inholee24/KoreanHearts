@@ -1670,3 +1670,15 @@ python -I -X utf8 tools/tr_batch.py stats      # 월드별 진행, 새 글자 �
 - 한계: 스크립트 연결을 못 찾은 메시지(op1 이 아닌 경로)나 종류가 섞인 연결은 목록에 없다.
 - 사고: center_check 수정 중 open(newline="\\n") 오류로 파일이 비었음 -> 커밋된 판(4e2e3bd, 이후 수정 없음)으로 되살리고 다시 적용.
 
+### 6-96. 62차: 이벤트 파일(.ev) 내장 메시지 (2026-12-20)
+- 사용자: 장소 이동 중 "Seashore", "I wonder where this door leads…" 등 번역 안 된 문구.
+- 확인: 두 문구 모두 번역 표에 있고 .binl 빌드 결과도 한국어 (UK/US). 게임 전체 추출본에서 같은 문구가 UK_*.evdl 과 UK_di01a.ev 에도 있음.
+- exe (exe-analysis 3절): ev_load_msgs_scripts 0x1A43A0 이 이벤트 파일 머리 [+0xC] 블록으로 msg_ptr_tbl 을 채움. 지역 이벤트 <지역>a.ev (0x2875C0) 는 은행(0x3E8+n) 이 그대로면
+  .binl 덮어쓰기가 없어 내장 블록(영어)이 보임 (추론, 증상과 일치). 보물상자 exchange/%s_treasure.ev 도 같은 형식.
+- 수정: build_ko.ev_blocks — UK_*.ev 와 {UK,US}_treasure.ev 의 내장 블록 메시지를 원문 key 로 번역(대사와 같은 recenter·글자 배정)해
+  한국어 블록을 파일 끝(16 정렬)에 붙이고 [+0xC] 만 바꿈. 원래 블록·다른 구역은 그대로 (순서대로 읽는 코드가 있어도 안전). 한국어는 2바이트라 원래 자리에 안 들어감 (evdl 기준 파일당 수천 B 초과).
+  needed_kh1.txt 에 exchange/{UK,US}_treasure.ev 추가 (설치 프로그램이 꺼냄). verify_build 가 원래 부분 보존·메시지 수·해독을 확인.
+- 결과: 이벤트 파일 30개 (지역 28 + 보물상자 2). UK_*.ev 8개는 내장 블록이 일본판 잔재라 그대로. 남은 영어 = 개발용 (Map Jump Test, winner, 디버그 메뉴).
+  verify 문제 0 (mod 파일 2200), bubble_check 넘침 0, center_check 3 (의도). 인게임 미확인 — 파일이 커져도(약 +20~40%) 게임이 읽는지 포함.
+- 그대로 둔 것: .evdl 내장 사본 (18차: 표시는 .binl. 이번 증상과 무관).
+

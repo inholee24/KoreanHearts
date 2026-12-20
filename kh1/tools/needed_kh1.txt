@@ -129,6 +129,7 @@ exchange/UK_name_mes.bin
 exchange/UK_name_o_mes.bin
 exchange/UK_pegasus_cup.bin
 exchange/UK_phil_cup.bin
+exchange/UK_treasure.ev
 exchange/UK_uitex_bin20c0.png
 exchange/UK_wname_data.bin
 exchange/UK_wname_offset.bin
@@ -146,6 +147,7 @@ exchange/US_name_mes.bin
 exchange/US_name_o_mes.bin
 exchange/US_pegasus_cup.bin
 exchange/US_phil_cup.bin
+exchange/US_treasure.ev
 exchange/US_wname_data.bin
 exchange/US_wname_offset.bin
 exchange/US_wsysmsg_data.bin
