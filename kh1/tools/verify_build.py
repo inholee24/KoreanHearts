@@ -18,7 +18,7 @@ MOD = os.path.join(ROOT, "mod", "kh1")
 
 def main():
     from build_ko import recenter   # build_ko 와 같은 자막 오프셋 보정을 거친 값과 비교
-    ko = {k: recenter(r["en"], r["ko"]) for k, r in ex.read_tsv(ex.OUT).items() if r.get("ko")}
+    ko = {k: recenter(r["en"], r["ko"], k) for k, r in ex.read_tsv(ex.OUT).items() if r.get("ko")}
     loc = {p: (en, recenter(en, t)) for p, (en, t) in ex.read_loc().items()}   # 위치별 번역 (49차)
     gm = {}
     with open(os.path.join(ROOT, "translation", "build", "glyph_map.tsv"), encoding="utf-8") as fp:

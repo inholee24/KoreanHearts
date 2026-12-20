@@ -110,14 +110,51 @@ def _box(text):
     return None if lo_x is None else (lo_x + hi_x) / 2
 
 
-def recenter(en, ko):
+SUB_LEFT_KEYS = os.path.join(ROOT, "translation", "src", "sub_left_keys.txt")
+_sub_left = None
+
+
+def sub_left_keys():
+    """테두리 없는 왼쪽 시작 자막 key (tools/bubble_check.py 가 스크립트에서 만든 목록, 61차). 없으면 빈 집합."""
+    global _sub_left
+    if _sub_left is None:
+        try:
+            _sub_left = {l.strip() for l in open(SUB_LEFT_KEYS, encoding="utf-8") if l.strip() and not l.startswith("#")}
+        except OSError:
+            _sub_left = set()
+    return _sub_left
+
+
+def _shift_lines(ko, d):
+    """글자가 있는 줄마다 첫 글자 앞에 [0B 00 d] (자막 배치 = 2의 보수) 를 넣는다."""
+    code = _off_code("00", d)
+    out = []
+    for line in ko.split("\\n"):
+        if _box(line) is not None:
+            parts = re.split(r"(\[[^\]]*\]|<[^>]*>)", line)
+            for j, p in enumerate(parts):
+                if p and p[0] not in "[<":
+                    parts[j] = code + p
+                    break
+            line = "".join(parts)
+        out.append(line)
+    return "\\n".join(out)
+
+
+def recenter(en, ko, key=None):
     """자막의 x 이동을 번역 폭에 맞춰, 번역 글자 상자의 가운데가 원문 글자 상자의 가운데와 같게 한다 (36차, 59차 다시 씀).
     대상: <00> 로 끝나고 (컷신 자막) 정렬 코드([08] 등)가 없으며, 글자가 있는 모든 줄이 같은 x 이동 코드로 시작하는 메시지.
       [0B 00 ..] 음수 = 기준점을 가운데로 쓴 자막 (원문 통계: 상자 중심 약 0~6), [0B 10 ..] = 장면마다 자리를 정한 자막.
     번역이 원문과 같은 코드를 그대로 쓸 때만 그 값을 (원문 중심 - 번역 중심) 만큼 옮긴다.
-    36차 판은 [0B 10] 을 빼고, 앞뒤 공백까지 포함한 근사 폭으로 계산했다."""
+    36차 판은 [0B 10] 을 빼고, 앞뒤 공백까지 포함한 근사 폭으로 계산했다.
+    61차: 이동 코드가 없는 테두리 없는 자막(sub_left_keys, 창 기준 왼쪽에서 시작)은 줄마다 앞에 이동을 넣어 같은 가운데로."""
     if not en.endswith("<00>") or any(c in en for c in ALIGN_CODES):
         return ko
+    if key is not None and key in sub_left_keys() and "[0B " not in en and "[0B " not in ko:
+        be, bk = _box(en), _box(ko)
+        if be is None or bk is None or abs(be - bk) < 2:
+            return ko
+        return _shift_lines(ko, round(be - bk))
 
     def lead_codes(t):
         out = []
@@ -165,7 +202,7 @@ def main(apply, layout):
     cell_h = kt.LAYOUTS[layout]["cell_h"]
     print(f"배치 {layout}: {kt.LAYOUTS[layout]}")
     rows = evmsg_export.read_tsv(evmsg_export.OUT)
-    ko = {k: recenter(r["en"], r["ko"]) for k, r in rows.items() if r.get("ko")}
+    ko = {k: recenter(r["en"], r["ko"], k) for k, r in rows.items() if r.get("ko")}
     loc = {p: (en, recenter(en, t)) for p, (en, t) in evmsg_export.read_loc().items()}   # 위치별 번역 (49차)
     moved = sum(ko[k] != rows[k]["ko"] for k in ko)
     print(f"가운데 정렬 자막 오프셋 보정: {moved}개")

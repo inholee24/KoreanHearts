@@ -132,6 +132,10 @@ def layout_block(m, W, mode):
     return base + (min(l[0] for l in ink) + max(l[0] + l[1] for l in ink)) / 2
 
 
+import build_ko
+SUBL = build_ko.sub_left_keys()
+
+
 def main(th=6, verbose=False):
     W = bc.width_table(os.path.join(bc.MOD, "exchange", "UK_kanji.knj"))
     We = bc.width_table(os.path.join(bc.DATA, "exchange", "UK_kanji.knj"))
@@ -157,6 +161,10 @@ def main(th=6, verbose=False):
             if not is_sub(e):            # 자막(<00>)만. 말풍선은 왼쪽 정렬이 기본이고 배치 경로도 다르다 (r8=1)
                 continue
             me, how, ce = layout(e, We)
+            if how is None and me == 0 and key in SUBL:       # 61차: 테두리 없는 왼쪽 시작 자막 = 묶음 가운데
+                lsl = [l for l in lines_of(e, We)[1] if l[1]]
+                if lsl:
+                    how, ce = "block", [(min(l[0] for l in lsl) + max(l[0] + l[1] for l in lsl)) / 2]
             modes[(me, how)] += 1
             if not how:
                 continue

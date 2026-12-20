@@ -137,13 +137,14 @@ def main(verbose=False):
     if verbose:
         import pickle
         pickle.dump(rows, open(os.path.join(ROOT, "translation", "build", "bubble_rows.pkl"), "wb"))
+    borderless = write_sub_keys(rows)
     bad, unsure = {}, 0
     for r in rows:
         d, msg, rel, k, ew, kw, el, kl = r[:8]
         if k[0] != "fix" or k[1] == 0 or r[8] == r[9]:
             continue
         key = ex.key_of(r[8])
-        if key in KNOWN:
+        if key in KNOWN or key in borderless:     # 테두리 없는 자막: 말풍선 폭 제약 없음 (줄 앞 이동은 61차 가운데 맞춤)
             continue
         cap = cap_of(k[1] + BONUS.get(re.sub(r"^.*/UK_|\.binl$", "", rel), 0))
         if ew > cap + 4:
@@ -159,6 +160,29 @@ def main(verbose=False):
     for key, (over, r) in sorted(bad.items(), key=lambda t: -t[1][0]):
         print(f"{over:+4d} {key} {r[2]} #{r[1]} w={r[3][1]} h={r[3][2]} t={r[3][3]} en={r[4]} ko={r[5]} 줄 {r[6]}->{r[7]}  {evmsg.show(r[9])[:70]}")
     return len(bad)
+
+
+SUB_KEYS = os.path.join(ROOT, "translation", "src", "sub_left_keys.txt")
+
+
+def write_sub_keys(rows):
+    """테두리 없는 자막(창 종류 0 으로만 뜨는 <00> 메시지) 중 정렬 코드([08] 등)도 [0B] 이동도 없는 것의 key 목록 (61차).
+    이런 자막은 창 기준 왼쪽에서 시작하므로 번역 폭이 달라지면 치우친다 -> build_ko.recenter 가 줄 앞에 이동을 넣는다.
+    원문 없이 key(원문 해시)만 담는다."""
+    kinds = defaultdict(set)
+    for r in rows:
+        kinds[ex.key_of(r[8])].add(r[3][3])
+    keys = set()
+    for r in rows:
+        k = ex.key_of(r[8])
+        e = evmsg.show(r[8])
+        if kinds[k] == {0} and e.endswith("<00>") and "[0B " not in e and not any(c in e for c in ("[08]", "[10]", "[11]", "[0F 00]")):
+            keys.add(k)
+    with open(SUB_KEYS, "w", encoding="utf-8", newline="\n") as fp:
+        fp.write("# 테두리 없는 왼쪽 시작 자막 key (tools/bubble_check.py 가 스크립트에서 만듦, 61차). build_ko.recenter 가 가운데를 원문에 맞춘다.\n")
+        fp.write("\n".join(sorted(keys)) + "\n")
+    print(f"테두리 없는 왼쪽 시작 자막 {len(keys)} -> {SUB_KEYS}")
+    return keys
 
 
 def cap_of(w):
