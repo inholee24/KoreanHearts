@@ -124,6 +124,7 @@ KH1 에서 쓴 방법(번역 표는 키+한국어만, 사용자 PC 에서 빌드
   - 확인 대상은 메시지 약 75만 개입니다.
 - [tools/bubble_check.py](kh1/tools/bubble_check.py): 이벤트 스크립트를 실행 파일 규칙대로 따라가 각 대사가 어떤 크기의 말풍선에 뜨는지 찾고, 실제 빌드 결과를 게임과 같은 방식으로 재서 넘치는 대사를 찾습니다.
 - [tools/center_check.py](kh1/tools/center_check.py): 컷신 자막을 실행 파일의 정렬 규칙대로 재서, 번역 글자의 가운데가 원문 자리에서 벗어난 자막을 찾습니다.
+- [tools/anchor_check.py](kh1/tools/anchor_check.py): 메뉴·확인창처럼 x 이동으로 열(값, 콜론, 숫자)을 맞춘 문자열에서, 한글 폭 때문에 열이 어긋난 곳을 찾습니다.
 - [tools/sysfont_sim.py](kh1/tools/sysfont_sim.py): 실행 파일의 규칙대로 UI 글꼴을 그려 봅니다. 게임을 켜지 않고 결과를 미리 확인할 수 있습니다.
 
 ## 3. 배포 설계: 원본 데이터 없는 패치
@@ -228,6 +229,7 @@ Python 3.13 + Pillow가 필요하고, 맑은 고딕(`C:\Windows\Fonts\malgun*.tt
 5. python kh1/tools/verify_build.py                     '문제 0' 이어야 함
    python kh1/tools/bubble_check.py                     말풍선 넘침 '넘침 0'
    python kh1/tools/center_check.py                     자막 가운데 어긋남 (안셈 3줄은 의도)
+   python kh1/tools/anchor_check.py                     열 위치 어긋남 (작은 간격·PAUSE 등은 의도)
 6. python kh1/tools/tables.py strip                     커밋 전에 kh1/translation/src 갱신
    python kh1/tools/tables.py check                     strip -> expand 가 전체 표와 같은지
 ```

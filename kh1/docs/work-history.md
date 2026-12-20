@@ -1645,3 +1645,14 @@ python -I -X utf8 tools/tr_batch.py stats      # 월드별 진행, 새 글자 �
   남긴 3개: ew31 안셈 #30 #37 #39 ([08] 자동 정렬). 원문은 짧은 첫 줄 끝에 공백을 넣어 왼쪽 끝을 맞췄는데 한글은 첫 줄이 더 길어 같은 공백이 오히려 어긋나게 함 -> 공백 없이 줄마다 가운데가 맞다고 봄.
 - 백업 D:/Projects/openkh_backups/2026-12-20_center59_before/ (이전 build_ko.py, mod/kh1/remastered). build_ko --apply --layout jp, verify 문제 0, bubble_check 넘침 0. 번역 표는 그대로 (보정은 빌드 때). 인게임 미확인.
 
+### 6-94. 60차: UI 문자열 열 위치 (2026-12-20)
+- 사용자: 새 게임 진동·난이도 선택 뒤 확인창의 글자 위치가 어긋남.
+- 원인 (확정): sysmsg #91 "[0D 32 00]Difficulty:[0D 08 00][0A]", #92 "[0D 38 00]Vibration:[0D 06 00][0A]" 은 앞 x 이동(50/56)을 영어 라벨 폭에 맞춰
+  두 줄의 값([0A] 끼워 넣기) 시작을 156/154 로 맞춘 것. 한글 라벨은 폭이 달라 114/102 로 어긋나고 영어보다 왼쪽으로 당겨짐.
+- exe (exe-analysis 5-1절): ui_font_draw 0x2CFBF0 제어 점프 표 0x2D0294 — 0x0D x 상대, 0x0E y 상대, 0x11/0x13 x 절대(+0x700 기준), 0x12/0x14 y 절대, 0x0C 크기, 0x01 공백.
+- 새 검사 tools/anchor_check.py: 줄 중간 x 이동 뒤의 글자/값(열) 시작 x 를 원문과 비교 (UI 글꼴·대화창 글꼴). 작은 간격(이동 < 6)은 글자 흐름이라 제외해서 봄.
+- 고침 (이동값 = 원문 열 x - 번역 열 x 만큼): sysmsg #91 +42, #92 +52, #470 카메라 +16 (앞 이동, 라벨·값 함께), #389 세이브 정보 LV 열 +24, #427 필요/보유 슬래시 +9,
+  md_memo #69/#70 지미니 메모 과일 개수 x 열 +14.
+- 그대로 둔 것: #172 장비 공격력 줄 ([13 38 00] 절대 x 라 폭과 무관), 단어 사이 간격 (지니 al01 #51, 설치 안내 #9), 이미 인게임 확인한 PAUSE #94/#471 (6-77), 구미 TUTORIAL SASAMSG #233.
+- 백업 D:/Projects/openkh_backups/2026-12-20_anchor60_before/. build_ko --apply --layout jp, verify 문제 0, tables check 같음. 인게임 미확인.
+
