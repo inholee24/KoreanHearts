@@ -59,25 +59,87 @@ KNJ_JP_SIZE = 0x40800   # jp 배치 폭 표(1764칸)를 담는 크기 = 일본�
 TOKEN = re.compile(r"\[[^\]]*\]|\{[^}]*\}|<[^>]*>|\\n")
 
 
-OFFSET = re.compile(r"\[0B 00 ([0-9A-F]{2}) ([0-9A-F]{2})\]")
+OFFSET = re.compile(r"\[0B (00|10) ([0-9A-F]{2}) ([0-9A-F]{2})\]")
+ALIGN_CODES = ("[08]", "[10]", "[11]", "[0F 00]")
+
+
+def _off(kind, lo, hi):
+    """자막 배치의 x 이동 값 (59차, exe-analysis 5절): [0B 00] = 2의 보수 (msg_layout r8=0, 0x176CF9),
+    [0B 10] = 항상 부호+크기, hi 부호 비트면 -(lo) (0x176C59)."""
+    if kind == "10":
+        return -lo if hi >= 0x80 else (hi << 8) | lo
+    v = (hi << 8) | lo
+    return v - 0x10000 if v >= 0x8000 else v
+
+
+def _off_code(kind, v):
+    if kind == "10":
+        if not -255 <= v <= 0x7FFF:
+            return None
+        lo, hi = (-v, 0xFF) if v < 0 else (v & 0xFF, v >> 8)
+    else:
+        if not -0x8000 <= v <= 0x7FFF:
+            return None
+        lo, hi = v & 0xFF, (v >> 8) & 0xFF
+    return f"[0B {kind} {lo:02X} {hi:02X}]"
+
+
+def _box(text):
+    """자막 글자 상자의 가로 중심 (배율 1, 줄은 \\n). 글자 = 폭 표 (한글 22), 공백 8, [0B] 이동 반영. 글자가 없으면 None."""
+    lo_x, hi_x = None, None
+    for line in tr_batch.lines(text):
+        x = 0
+        for tok in re.split(r"(\[[^\]]*\]|\{[^}]*\}|<[^>]*>)", line):
+            if not tok:
+                continue
+            if tok[0] == "[":
+                b = bytes.fromhex(tok[1:-1])
+                if b[0] == 0x0B and len(b) == 4:
+                    x = int.from_bytes(b[2:4], "little", signed=True) if b[1] == 1 else x + _off(f"{b[1]:02X}", b[2], b[3])
+                continue
+            if tok[0] == "<":
+                continue
+            for c in ([tok] if tok[0] == "{" else tok):
+                if c == " ":
+                    x += tr_batch.SPACE_W
+                    continue
+                w = tr_batch.KNJ_W[evmsg.CHAR_CODE[c] - 0x20] if c in evmsg.CHAR_CODE else tr_batch.HANGUL_W
+                lo_x = x if lo_x is None else min(lo_x, x)
+                x += w
+                hi_x = x if hi_x is None else max(hi_x, x)
+    return None if lo_x is None else (lo_x + hi_x) / 2
 
 
 def recenter(en, ko):
-    """가운데 정렬 자막의 x 오프셋을 번역 폭에 맞춘다 (36차).
-    대상: <00> 로 끝나고 모든 줄이 같은 음수 [0B 00 lo hi] 로 시작 위치를 정한 메시지.
-    원문 통계 (108개): 오프셋 = -(최대 줄 폭)/2 + 약 5 (중앙값 오차 3.5). msg_layout 은 자동 줄바꿈·정렬이 없다 (exe-analysis 5절).
-    번역 오프셋이 원문 값 그대로일 때만 (원문 최대 폭 - 번역 최대 폭)/2 를 더한다."""
-    offs = set(OFFSET.findall(en))
-    if not en.endswith("<00>") or len(offs) != 1 or set(OFFSET.findall(ko)) != offs:
+    """자막의 x 이동을 번역 폭에 맞춰, 번역 글자 상자의 가운데가 원문 글자 상자의 가운데와 같게 한다 (36차, 59차 다시 씀).
+    대상: <00> 로 끝나고 (컷신 자막) 정렬 코드([08] 등)가 없으며, 글자가 있는 모든 줄이 같은 x 이동 코드로 시작하는 메시지.
+      [0B 00 ..] 음수 = 기준점을 가운데로 쓴 자막 (원문 통계: 상자 중심 약 0~6), [0B 10 ..] = 장면마다 자리를 정한 자막.
+    번역이 원문과 같은 코드를 그대로 쓸 때만 그 값을 (원문 중심 - 번역 중심) 만큼 옮긴다.
+    36차 판은 [0B 10] 을 빼고, 앞뒤 공백까지 포함한 근사 폭으로 계산했다."""
+    if not en.endswith("<00>") or any(c in en for c in ALIGN_CODES):
         return ko
-    lo, hi = offs.pop()
-    o = int(hi + lo, 16)
-    if o < 0x8000 or len(OFFSET.findall(en)) != len(tr_batch.lines(en)):
+
+    def lead_codes(t):
+        out = []
+        for line in tr_batch.lines(t):
+            if _box(line) is None:
+                continue
+            m = OFFSET.search(line)
+            if not m or re.sub(r"\[[^\]]*\]", "", line[:m.start()]).strip():
+                return None
+            out.append(m.group(0))
+        return out
+
+    ce, ck = lead_codes(en), lead_codes(ko)
+    if not ce or len(set(ce)) != 1 or not ck or set(ck) != set(ce):
         return ko
-    ew = max(tr_batch.line_width(l) for l in tr_batch.lines(en))
-    kw = max(tr_batch.line_width(l) for l in tr_batch.lines(ko))
-    n = (o - 0x10000 + round((ew - kw) / 2)) & 0xFFFF
-    return OFFSET.sub(f"[0B 00 {n & 0xFF:02X} {n >> 8:02X}]", ko)
+    kind, lo, hi = OFFSET.match(ce[0]).groups()
+    v = _off(kind, int(lo, 16), int(hi, 16))
+    if kind == "00" and v >= 0:
+        return ko
+    be, bk = _box(en), _box(ko)
+    new = _off_code(kind, v + round(be - bk))
+    return ko.replace(ce[0], new) if new else ko
 
 
 def glyph_chars(text):
